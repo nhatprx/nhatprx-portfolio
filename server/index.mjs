@@ -1,7 +1,7 @@
 /**
  * nhatprx-portfolio admin API.
  *
- * Runs on the EC2 instance behind nginx (proxied at /api/). Replaces the
+ * Runs behind nginx (proxied at /api/), in the container of a Kerness VPS or on an EC2 instance. Replaces the
  * client-side passkey with a server-side PBKDF2 hash and signs S3 uploads so
  * the browser never sees an AWS secret key.
  *
@@ -21,8 +21,6 @@ import { createServer } from 'node:http'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3'
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 import { runTerminalCommand } from './terminal.mjs'
 import { getSystemMetrics, getSystemInfo } from './system-metrics.mjs'
 import { resolveClientIp, checkRateLimit, clearRateLimit } from './rate-limit.mjs'
@@ -34,6 +32,7 @@ import {
 } from './terminal-security.mjs'
 import { execOnUpstream, getFromUpstream } from './upstream.mjs'
 import { safeResumeName, resumeContentDisposition } from './resume.mjs'
+import { createFileStore, createS3Store, seedContent, FILE_PATH, RESUME_PREFIX, UPLOAD_PATH } from './store.mjs'
 
 const PORT = Number(process.env.PORT || 8787)
 // Local dev on Windows has no /proc and no Linux tooling, so the terminal and
@@ -42,7 +41,12 @@ const PORT = Number(process.env.PORT || 8787)
 const TERMINAL_UPSTREAM = process.env.TERMINAL_UPSTREAM || ''
 const REGION = process.env.AWS_REGION || 'ap-southeast-1'
 const BUCKET = process.env.PORTFOLIO_BUCKET || 'nhatprx-portfolio-resumes-815802019553'
-const RESUME_PREFIX = 'resumes/'
+// A folder that stays, such as /data on a Kerness VPS. Without it, everything is in S3.
+const DATA_DIR = process.env.DATA_DIR || ''
+const CONTENT_SEED_URL = process.env.CONTENT_SEED_URL || ''
+// On a VPS the passkey is a variable of the app, and only its hash stays in memory.
+const ADMIN_PASSKEY = process.env.ADMIN_PASSKEY || ''
+delete process.env.ADMIN_PASSKEY
 const CONTENT_KEY = 'content/portfolio-content.json'
 
 // Rate limiting state for terminal
@@ -81,7 +85,7 @@ const LOCAL_SECRET_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '.test
 const PASSKEY_HASH_FILE =
   process.env.PASSKEY_HASH_FILE || resolve(LOCAL_SECRET_DIR, 'passkey.hash')
 const TOKEN_SECRET_FILE =
-  process.env.TOKEN_SECRET_FILE || resolve(LOCAL_SECRET_DIR, 'token.secret')
+  process.env.TOKEN_SECRET_FILE || resolve(DATA_DIR || LOCAL_SECRET_DIR, 'token.secret')
 // Admin tokens are short-lived: a leaked token should be useless quickly.
 // The dashboard re-authenticates when it expires.
 const TOKEN_TTL_SECONDS = 2 * 3600
@@ -97,8 +101,6 @@ const ALLOWED_CONTENT_TYPES = [
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]
-
-const s3 = new S3Client({ region: REGION })
 
 /**
  * Terminal security: verify the request signature and rate limit.
@@ -143,14 +145,33 @@ async function loadOrCreateTokenSecret() {
 
 const tokenSecret = await loadOrCreateTokenSecret()
 
+const store = DATA_DIR
+  ? await createFileStore({ dir: DATA_DIR, secret: tokenSecret, maxBytes: MAX_RESUME_BYTES })
+  : await createS3Store({ region: REGION, bucket: BUCKET, contentKey: CONTENT_KEY, maxBytes: MAX_RESUME_BYTES })
+if (DATA_DIR) await seedContent(store, CONTENT_SEED_URL, MAX_CONTENT_BYTES)
+
 function hashPasskey(passkey, salt) {
   return pbkdf2Sync(passkey, salt, 200_000, 32, 'sha256')
 }
 
+// This one is in the repository, where everybody can read it.
+const KNOWN_PASSKEY = 'admin2026'
+const passkeyInMemory = makePasskeyHash(ADMIN_PASSKEY)
+
+function makePasskeyHash(passkey) {
+  if (!passkey) return ''
+  if (passkey === KNOWN_PASSKEY || passkey.length < 10) {
+    console.error('[api] ADMIN_PASSKEY is too short or publicly known, so nobody can sign in. Use at least 10 characters')
+    return 'none'
+  }
+  const salt = randomBytes(16)
+  return `${salt.toString('hex')}:${hashPasskey(passkey, salt).toString('hex')}`
+}
+
 async function verifyPasskey(passkey) {
-  let raw
+  let raw = passkeyInMemory
   try {
-    raw = await readFile(PASSKEY_HASH_FILE, 'utf8')
+    raw ||= await readFile(PASSKEY_HASH_FILE, 'utf8')
   } catch (err) {
     // A missing/!readable hash file is a server misconfiguration, not a wrong
     // passkey. Logging it is what stops "invalid passkey" from hiding a broken
@@ -202,10 +223,6 @@ function tokenIdOf(token) {
   if (typeof token !== 'string') return null
   const parts = token.split('.')
   return parts.length === 4 ? parts[2] : null
-}
-
-function publicUrlFor(key) {
-  return `https://${BUCKET}.s3.${REGION}.amazonaws.com/${encodeURI(key)}`
 }
 
 /** Rejects any key outside the managed resume prefix. */
@@ -296,34 +313,25 @@ async function handleGet(req, res, path) {
   }
 
   if (path === '/api/content') {
-    try {
-      const out = await s3.send(new GetObjectCommand({ Bucket: BUCKET, Key: CONTENT_KEY }))
-      const body = await out.Body.transformToString()
-      // Parse the JSON to wrap it in { content: ... } to match client expectations
-      let parsed
-      try {
-        parsed = JSON.parse(body)
-      } catch {
-        sendJson(res, 500, { error: 'invalid JSON in S3 content' })
-        return
-      }
-      const wrapped = JSON.stringify({ content: parsed })
-      res.writeHead(200, {
-        'Content-Type': 'application/json',
-        'Content-Length': Buffer.byteLength(wrapped),
-        'Cache-Control': 'no-store',
-      })
-      res.end(wrapped)
-    } catch (err) {
-      // S3 masks a missing key as AccessDenied unless the caller may ListBucket.
-      const code = err?.name || err?.Code || err?.$metadata?.httpStatusCode
-      if (code === 'NoSuchKey' || code === 404) {
-        sendJson(res, 200, { content: null })
-        return
-      }
-      throw err
+    const body = await store.readContent()
+    if (body === null) {
+      sendJson(res, 200, { content: null })
+      return
     }
+    // Parse the JSON to wrap it in { content: ... } to match client expectations
+    let parsed
+    try {
+      parsed = JSON.parse(body)
+    } catch {
+      sendJson(res, 500, { error: 'invalid JSON in the stored content' })
+      return
+    }
+    sendJson(res, 200, { content: parsed })
     return
+  }
+
+  if (path.startsWith(FILE_PATH) && store.send) {
+    if (await store.send(res, path.slice(FILE_PATH.length))) return
   }
 
   sendJson(res, 404, { error: 'not found' })
@@ -473,7 +481,7 @@ async function handlePost(req, res, path) {
     }
 
     const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)
-    const safeName = safeResumeName(fileName)
+    const safeName = safeResumeName(fileName).slice(-180)
     const key = `${RESUME_PREFIX}${stamp}-${safeName}`
 
     // The resume must download rather than render in the browser: without
@@ -481,28 +489,12 @@ async function handlePost(req, res, path) {
     // which turns the bucket into a page that can host arbitrary content.
     // The header is signed, so the browser has to send exactly this value.
     const contentDisposition = resumeContentDisposition(safeName)
-    //
-    // ContentLengthRange makes S3 enforce the size limit itself: the size the
-    // client declared above is untrusted, so the range is what actually stops
-    // an oversized upload.
-    const uploadUrl = await getSignedUrl(
-      s3,
-      new PutObjectCommand({
-        Bucket: BUCKET,
-        Key: key,
-        ContentType: contentType,
-        ContentDisposition: contentDisposition,
-      }),
-      {
-        expiresIn: 300,
-        ContentLengthRange: [1, MAX_RESUME_BYTES],
-      }
-    )
+    const uploadUrl = await store.presign(key, { contentType, contentDisposition })
 
     sendJson(res, 200, {
       uploadUrl,
       key,
-      publicUrl: publicUrlFor(key),
+      publicUrl: store.publicUrl(key),
       fileName,
       contentDisposition,
       expiresIn: 300,
@@ -520,7 +512,7 @@ async function handlePost(req, res, path) {
       sendJson(res, 400, { error: 'invalid key' })
       return
     }
-    await s3.send(new DeleteObjectCommand({ Bucket: BUCKET, Key: key }))
+    await store.remove(key)
     sendJson(res, 200, { ok: true })
     return
   }
@@ -529,6 +521,12 @@ async function handlePost(req, res, path) {
 }
 
 async function handlePut(req, res, path) {
+  if (path === UPLOAD_PATH && store.receive) {
+    // The signature in the link stands for the admin who asked for it.
+    const query = new URL(req.url, 'http://localhost').searchParams
+    sendJson(res, ...(await store.receive(req, query)))
+    return
+  }
   if (path !== '/api/content') {
     sendJson(res, 404, { error: 'not found' })
     return
@@ -546,15 +544,7 @@ async function handlePut(req, res, path) {
     return
   }
 
-  await s3.send(
-    new PutObjectCommand({
-      Bucket: BUCKET,
-      Key: CONTENT_KEY,
-      Body: body,
-      ContentType: 'application/json',
-      CacheControl: 'no-store',
-    })
-  )
+  await store.writeContent(body)
   sendJson(res, 200, { ok: true })
 }
 

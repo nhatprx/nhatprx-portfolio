@@ -24,6 +24,7 @@ export interface TerminalInfo {
   kernel_version: string
   os_release: string
   is_ec2: boolean
+  platform?: string
 }
 
 interface TerminalToken {

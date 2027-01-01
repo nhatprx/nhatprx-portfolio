@@ -1,9 +1,7 @@
 name: Deploy Portfolio to AWS EC2
 
+# The site runs on a Kerness VPS now, which deploys each push to main itself. This is only for going back to EC2.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:

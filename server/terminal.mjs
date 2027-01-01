@@ -27,6 +27,10 @@ const API_ROOT = existsSync('/home/ubuntu/nhatprx-api')
 // .git directory, so the git commands read this file instead of running git.
 // `cat` on a missing file just prints an error, so the path is fixed.
 const VERSION_FILE = `${API_ROOT}/VERSION`
+// In the container of a VPS there is no systemd: start.sh keeps both programs running and their output in files, and
+// state.sh looks whether they really answer.
+const LOG_DIR = process.env.LOG_DIR || ''
+const stateOf = (name, unit) => (LOG_DIR ? ['sh', `${API_ROOT}/container/state.sh`, name] : ['systemctl', 'is-active', unit])
 
 /**
  * The public allowlist. Each entry is the exact argv tail that gets executed,
@@ -118,14 +122,17 @@ export const ALLOWED_COMMANDS = {
   'api-log': {
     args: [],
     // The API runs under systemd, so its output is in the journal.
-    exec: ['journalctl', '-u', 'nhatprx-api', '-n', '30', '--no-pager'],
-  },  'nginx-access': {
+    exec: LOG_DIR
+      ? ['tail', '-n', '30', `${LOG_DIR}/api.log`]
+      : ['journalctl', '-u', 'nhatprx-api', '-n', '30', '--no-pager'],
+  },
+  'nginx-access': {
     args: [],
-    exec: ['tail', '-n', '30', '/var/log/nginx/access.log'],
+    exec: ['tail', '-n', '30', `${LOG_DIR || '/var/log/nginx'}/access.log`],
   },
   'nginx-error': {
     args: [],
-    exec: ['tail', '-n', '30', '/var/log/nginx/error.log'],
+    exec: ['tail', '-n', '30', `${LOG_DIR || '/var/log/nginx'}/error.log`],
   },
 
   // Files & Directory listing
@@ -142,11 +149,11 @@ export const ALLOWED_COMMANDS = {
   // Services status
   'systemctl-nhatprx': {
     args: [],
-    exec: ['systemctl', 'is-active', 'nhatprx-api'],
+    exec: stateOf('api', 'nhatprx-api'),
   },
   'nginx-status': {
     args: [],
-    exec: ['systemctl', 'is-active', 'nginx'],
+    exec: stateOf('nginx', 'nginx'),
   },
 
   // Proc filesystem info

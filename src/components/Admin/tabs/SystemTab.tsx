@@ -34,7 +34,7 @@ export default function SystemTab({
           Data Reset & Factory Defaults
         </h2>
         <p className="text-xs text-white/60 leading-relaxed">
-          Wipe all customized content overrides (local cache and S3) and restore default factory
+          Wipe all customized content overrides (local cache and server) and restore default factory
           translations for all languages. Uploaded resume files stay in the bucket.
         </p>
         <div>
@@ -99,10 +99,10 @@ export default function SystemTab({
         </p>
         <div className="border border-white/10 bg-black/40 p-3 text-[11px] font-mono text-white/50">
           <div className="text-white/30 uppercase text-[9.5px] mb-1">To rotate the passkey</div>
-          Run this on the server host:
+          In the Kerness dashboard, open the instance, then Variables:
           <pre className="mt-1.5 whitespace-pre-wrap break-all text-emerald-400/90">
-{`sudo bash ~/nhatprx-api/setup-secrets.sh "your-new-passkey"
-sudo systemctl restart nhatprx-api`}
+{`ADMIN_PASSKEY = at least 10 characters
+then press Deploy`}
           </pre>
         </div>
       </div>

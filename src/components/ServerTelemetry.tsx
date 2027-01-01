@@ -15,7 +15,7 @@ interface SystemInfo {
   hostname: string
   kernel_version: string
   os_release: string
-  is_ec2: boolean
+  platform?: string
 }
 
 export default function ServerTelemetry() {
@@ -62,7 +62,6 @@ export default function ServerTelemetry() {
   }
 
   const hostname = info?.hostname || 'loading...'
-  const isEc2 = info?.is_ec2
   const status = error ? '✗ ERROR' : metrics ? '✓ LIVE' : '⟳ LOADING'
   const statusColor = error ? 'text-rose-400' : metrics ? 'text-emerald-400' : 'text-amber-400'
 
@@ -131,9 +130,9 @@ export default function ServerTelemetry() {
         </div>
       )}
 
-      {isEc2 && (
+      {info?.platform && (
         <div className="text-[9px] text-white/30 mt-2 pt-2 border-t border-white/10">
-          AWS EC2 · ap-southeast-1 · Real-time /proc metrics
+          {info.platform} · Real-time /proc metrics
         </div>
       )}
     </div>

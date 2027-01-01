@@ -88,7 +88,7 @@ export default function HeroCluster({
           },
         }))
       }
-      showToast(`Resume uploaded to S3: ${uploaded.fileName} (${formatFileSize(file.size)})`)
+      showToast(`Resume uploaded: ${uploaded.fileName} (${formatFileSize(file.size)})`)
     } catch (err) {
       showToast(err instanceof Error ? `Upload failed: ${err.message}` : 'Failed to upload resume.', 'error')
     } finally {
@@ -99,8 +99,9 @@ export default function HeroCluster({
 
   const handleResetDefaultResume = async () => {
     // Remove the previously uploaded object so the bucket does not accumulate orphans.
-    if (isCustomFile && activeFileUrl.includes('amazonaws.com')) {
-      const key = decodeURIComponent(activeFileUrl.split('/').slice(3).join('/'))
+    const stored = activeFileUrl.match(/(?:amazonaws\.com\/resumes\/|^\/api\/resume\/file\/)([^/?#]+)$/)
+    if (isCustomFile && stored) {
+      const key = `resumes/${decodeURIComponent(stored[1])}`
       try {
         await deleteResume(key)
       } catch {
@@ -169,7 +170,7 @@ export default function HeroCluster({
                 </p>
                 <div className="flex items-center gap-3 text-[10px] text-white/50">
                   {isCustomFile ? (
-                    <span>Hosted on AWS S3</span>
+                    <span>Hosted on the server</span>
                   ) : (
                     <span>Built-in static asset</span>
                   )}
@@ -242,11 +243,11 @@ export default function HeroCluster({
               <div className="flex items-center gap-2 text-xs text-white/80 font-bold uppercase tracking-wider">
                 <span>⤒</span>
                 <span>
-                  {isUploading ? 'UPLOADING TO AWS S3...' : 'UPLOAD NEW RESUME / CV DOCUMENT'}
+                  {isUploading ? 'UPLOADING...' : 'UPLOAD NEW RESUME / CV DOCUMENT'}
                 </span>
               </div>
               <p className="text-[10px] text-white/40">
-                Click or drag & drop .pdf, .doc, .docx (Max 15MB) · Stored on AWS S3 and shared
+                Click or drag & drop .pdf, .doc, .docx (Max 15MB) · Stored on the server and shared
                 across devices
               </p>
             </div>

@@ -95,7 +95,8 @@ export async function getSystemInfo() {
     ])
 
     // Check if running on EC2
-    const isEc2 = await checkIfEc2()
+    // Asking outside of AWS only costs a second.
+    const isEc2 = process.env.SERVER_PLATFORM ? false : await checkIfEc2()
 
     // Parse /etc/os-release to get a human-readable OS name
     let osRelease = 'unknown'
@@ -108,10 +109,12 @@ export async function getSystemInfo() {
     }
 
     return {
-      hostname: hostname.trim(),
+      // In a container the name is a random number, so the image can give a better one.
+      hostname: process.env.SERVER_NAME || hostname.trim(),
       kernel_version: uname.trim(),
       os_release: osRelease,
       is_ec2: isEc2,
+      platform: process.env.SERVER_PLATFORM || (isEc2 ? 'AWS EC2' : 'Local system'),
     }
   } catch (err) {
     console.error('[metrics] failed to read system info:', err.message)
@@ -120,6 +123,7 @@ export async function getSystemInfo() {
       kernel_version: 'unknown',
       os_release: 'unknown',
       is_ec2: false,
+      platform: 'unknown',
     }
   }
 }

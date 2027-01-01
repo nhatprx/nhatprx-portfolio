@@ -1,8 +1,8 @@
 # nhatprx-portfolio
 
 Developer portfolio built around a live server console: the terminal on the
-right half of the page runs allowlisted, read-only commands on the AWS EC2
-instance that serves the site and streams back the real output.
+right half of the page runs allowlisted, read-only commands on the server that
+serves the site and streams back the real output.
 
 **Status**: released and running in production at <https://nhatprx.com>.
 
@@ -40,6 +40,15 @@ The API runs on the same instance as the site, so the terminal never tunnels
 SSH. Content flows from `src/data/locales/` (defaults) to the admin portal to
 S3 (`content/portfolio-content.json`), and visitors load it from
 `/api/content`.
+
+## Deploy
+
+The `Dockerfile` has the whole site: nginx, the API and the terminal. On a
+Kerness VPS, connect this repository to an instance with port `3000`, and set
+the variable `ADMIN_PASSKEY` (at least 10 characters). Each push to `main` is
+then deployed. The content and the uploaded resumes are in `/data`.
+
+The workflow *Deploy Portfolio to AWS EC2* only starts by hand now.
 
 ## Getting Started
 

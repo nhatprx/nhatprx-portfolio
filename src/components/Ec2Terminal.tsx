@@ -37,7 +37,7 @@ export default function Ec2Terminal({ identity = DEFAULT_IDENTITY }: Ec2Terminal
       setHistory([
         {
           type: 'system',
-          text: 'Welcome to Ubuntu (GNU/Linux AWS)',
+          text: 'Welcome to Ubuntu (GNU/Linux)',
         },
         {
           type: 'error',
@@ -45,7 +45,7 @@ export default function Ec2Terminal({ identity = DEFAULT_IDENTITY }: Ec2Terminal
         },
         {
           type: 'system',
-          text: 'This is a read-only inspection shell for the live EC2 node.\nWithout backend connection, terminal is unavailable.',
+          text: 'This is a read-only inspection shell for the live node.\nWithout backend connection, terminal is unavailable.',
         },
       ])
     })
@@ -133,7 +133,7 @@ export default function Ec2Terminal({ identity = DEFAULT_IDENTITY }: Ec2Terminal
     setHistoryIndex(-1)
     setInputVal('')
 
-    // Live commands run on the real EC2 node; local sandbox is disabled
+    // Live commands run on the real node; local sandbox is disabled
     // (real terminal behavior: no fallback when server is down)
     const inputLine: HistoryEntry = { type: 'input', text: `ubuntu@nhatprx-server:~$ ${raw}` }
     setIsRunning(true)
@@ -253,7 +253,7 @@ export default function Ec2Terminal({ identity = DEFAULT_IDENTITY }: Ec2Terminal
               ? 'OFFLINE · UNREACHABLE'
               : isRunning
                 ? 'EXEC · LIVE NODE'
-                : 'AP-SOUTHEAST-1 · LINUX-X86_64'}
+                : 'LIVE · LINUX'}
           </span>
         </div>
       </div>
@@ -321,7 +321,7 @@ export default function Ec2Terminal({ identity = DEFAULT_IDENTITY }: Ec2Terminal
 
       {/* Terminal Footer Status Bar */}
       <div className="px-4 py-2 bg-white/[0.02] border-t border-white/10 flex items-center justify-between text-[10px] text-white/30 shrink-0">
-        <span>EC2 NODE · ap-southeast-1 · TLS 1.3 · STRICT SECURITY MODE</span>
+        <span>LIVE NODE · TLS 1.3 · STRICT SECURITY MODE</span>
         <span>{serverDown ? 'UNAVAILABLE - BACKEND REQUIRED' : isRunning ? 'EXECUTING ON LIVE NODE...' : 'RATE LIMITED · 60/MIN · READ-ONLY'}</span>
       </div>
     </div>

@@ -17,7 +17,7 @@ export async function INITIAL_GREETING(): Promise<HistoryEntry[]> {
       },
       {
         type: 'system',
-        text: ` * Documentation:  https://help.ubuntu.com\n * Management:     ${info.is_ec2 ? 'AWS EC2 Console' : 'Local System'}\n * Security:       Read-only inspection shell (allowlist-based)\n * Live:           All commands execute on ${info.hostname} and return real-time output`,
+        text: ` * Documentation:  https://help.ubuntu.com\n * Management:     ${info.platform ?? 'Local system'}\n * Security:       Read-only inspection shell (allowlist-based)\n * Live:           All commands execute on ${info.hostname} and return real-time output`,
       },
       {
         type: 'system',
@@ -29,11 +29,11 @@ export async function INITIAL_GREETING(): Promise<HistoryEntry[]> {
     cachedGreeting = [
       {
         type: 'system',
-        text: 'Welcome to Ubuntu (GNU/Linux AWS)',
+        text: 'Welcome to Ubuntu (GNU/Linux)',
       },
       {
         type: 'system',
-        text: ' * Security: Read-only inspection shell (allowlist-based)\n * Live: All commands execute on the real EC2 node',
+        text: ' * Security: Read-only inspection shell (allowlist-based)\n * Live: All commands execute on the real node',
       },
       {
         type: 'system',
@@ -160,7 +160,7 @@ HEALTH:
   ps                   Process list
 
 LOGS:
-  api-log              Last 30 API journal entries
+  api-log              Last 30 API log entries
   nginx-access         Last 30 nginx access lines
   nginx-error          Last 30 nginx error lines
 
@@ -291,7 +291,7 @@ export function isFullyRemote(raw: string): boolean {
 }
 
 /**
- * Runs one or more chained commands (`&&` / `;`) against the live EC2 node.
+ * Runs one or more chained commands (`&&` / `;`) against the live node.
  * Returns null when ANY sub-command is not remote, so the caller can fall back
  * to the local guest sandbox.
  *
