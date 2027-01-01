@@ -50,6 +50,7 @@ test('a resume goes up with its link, comes back as a download, and is deleted',
   assert.equal(await res.text(), 'the file')
   assert.equal(res.headers.get('content-disposition'), 'attachment; filename="My-CV.pdf"')
   assert.equal(res.headers.get('content-type'), TYPE)
+  assert.equal(res.headers.get('cache-control'), 'private, no-cache')
   await store.remove(key)
   await store.remove(key)
   assert.equal((await fetch(base + store.publicUrl(key))).status, 404)

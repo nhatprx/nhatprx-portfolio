@@ -5,6 +5,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
+import { hostname } from 'node:os'
 import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
@@ -88,8 +89,7 @@ export async function getSystemMetrics() {
  */
 export async function getSystemInfo() {
   try {
-    const [{ stdout: hostname }, { stdout: uname }, osReleaseContent] = await Promise.all([
-      execFileAsync('hostname'),
+    const [{ stdout: uname }, osReleaseContent] = await Promise.all([
       execFileAsync('uname', ['-r']),
       readFile('/etc/os-release', 'utf8').catch(() => ''),
     ])
@@ -110,7 +110,7 @@ export async function getSystemInfo() {
 
     return {
       // In a container the name is a random number, so the image can give a better one.
-      hostname: process.env.SERVER_NAME || hostname.trim(),
+      hostname: process.env.SERVER_NAME || hostname(),
       kernel_version: uname.trim(),
       os_release: osRelease,
       is_ec2: isEc2,

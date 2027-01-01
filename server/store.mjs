@@ -127,7 +127,8 @@ export async function createFileStore({ dir, secret, maxBytes, now = Date.now })
         // Without this a PDF would open as a page of this site.
         'Content-Disposition': resumeContentDisposition(name.replace(/^\d{8}T\d{6}-/, '')),
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'public, max-age=3600',
+        // Cloudflare would otherwise go on giving out a resume that was deleted.
+        'Cache-Control': 'private, no-cache',
       })
       createReadStream(path).on('error', () => res.destroy()).pipe(res)
       return true

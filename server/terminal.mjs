@@ -66,7 +66,8 @@ export const ALLOWED_COMMANDS = {
   },
   hostname: {
     args: [],
-    exec: ['hostname'],
+    // The same name. AppArmor of Ubuntu 26.04 stops the program `hostname` in a container.
+    exec: ['uname', '-n'],
   },
   id: {
     args: [],
